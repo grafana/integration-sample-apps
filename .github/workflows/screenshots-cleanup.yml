@@ -1,0 +1,31 @@
+name: "Clean up dashboard screenshots"
+
+permissions: {}
+
+on:
+  pull_request:
+    types:
+      - closed
+
+jobs:
+  delete-earlier-screenshots:
+    name: Delete earlier dashboard screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Fork PRs store no screenshots
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      # Delete refs under refs/screenshots/
+      contents: write
+    steps:
+      - name: Delete all but the latest run's screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # The refs are refs/screenshots/pr-<pr>/run-<number>-<attempt>, so a version sort puts the latest run last
+          refs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/screenshots/pr-${PR}/" --jq '.[].ref')
+          echo "${refs}" | sort --version-sort | sed '$d' | while read -r ref; do
+            gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/git/${ref}"
+            echo "Deleted ${ref}"
+          done
