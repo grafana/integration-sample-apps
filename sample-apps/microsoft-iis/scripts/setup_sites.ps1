@@ -14,7 +14,8 @@ $sites = @(
     @{ Name = "web-crash"; Id = 3; Port = 8082; Pool = "pool-crash" },
     @{ Name = "web-hang";  Id = 4; Port = 8083; Pool = "pool-hang" },
     @{ Name = "web-stuck"; Id = 5; Port = 8084; Pool = "pool-stuck" },
-    @{ Name = "web-badid"; Id = 6; Port = 8085; Pool = "pool-badid" }
+    @{ Name = "web-badid"; Id = 6; Port = 8085; Pool = "pool-badid" },
+    @{ Name = "web-stopped"; Id = 7; Port = 8086; Pool = "pool-stopped" }
 )
 
 foreach ($site in $sites) {
@@ -53,6 +54,10 @@ Set-ItemProperty "IIS:\AppPools\pool-badid" -Name processModel -Value @{
     password     = "not-a-password"
 }
 
+# pool-stopped is stopped as an administrator would stop it, alongside pool-badid, which WAS
+# disables. autoStart keeps it stopped after a restart.
+Set-ItemProperty "IIS:\AppPools\pool-stopped" -Name autoStart -Value $false
+
 # WebDAV on web-main's dav folder lets the load script upload files and lock them.
 $apphost = "MACHINE/WEBROOT/APPHOST"
 Set-WebConfigurationProperty -PSPath $apphost -Location "web-main" -Filter "system.webServer/webdav/authoring" -Name enabled -Value $true
@@ -66,6 +71,9 @@ Set-WebConfigurationProperty -PSPath $apphost -Location "web-main/dav" -Filter "
 
 foreach ($site in $sites) {
     Start-Website -Name $site.Name
+}
+if ((Get-WebAppPoolState -Name "pool-stopped").Value -ne "Stopped") {
+    Stop-WebAppPool -Name "pool-stopped"
 }
 
 Get-Website | Format-Table -AutoSize Id, Name, State, PhysicalPath

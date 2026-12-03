@@ -29,7 +29,8 @@ $sites = @(
     @{ Name = "web-crash"; Id = 3 },
     @{ Name = "web-hang";  Id = 4 },
     @{ Name = "web-stuck"; Id = 5 },
-    @{ Name = "web-badid"; Id = 6 }
+    @{ Name = "web-badid"; Id = 6 },
+    @{ Name = "web-stopped"; Id = 7 }
 )
 
 $pathTargets = ($sites | ForEach-Object {

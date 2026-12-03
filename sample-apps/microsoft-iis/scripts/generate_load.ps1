@@ -44,7 +44,7 @@ $jobs += Start-Job -InitializationScript $helpers -ArgumentList $endTime -Script
     $i = 0
     while ((Get-Date) -lt $EndTime) {
         $i++
-        foreach ($port in 8081, 8082, 8083, 8084, 8085) {
+        foreach ($port in 8081, 8082, 8083, 8084, 8085, 8086) {
             foreach ($path in "/", "/static/site.css", "/static/logo.svg", "/cached.aspx", "/missing-$i.html", "/broken/") {
                 Invoke-Http -Method GET -Url "http://localhost:$port$path"
             }
