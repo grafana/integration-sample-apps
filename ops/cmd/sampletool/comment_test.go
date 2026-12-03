@@ -79,10 +79,10 @@ func TestScreenshotComment(t *testing.T) {
 func TestEarlierRuns(t *testing.T) {
 	comment := commentMarker + "\n### Dashboard screenshots\n\n" +
 		"<details open><summary>Run 3</summary>\nnewest\n</details>\n" +
-		"<details><summary>Run 2</summary>\nmiddle\n</details>\n" +
+		"<details><summary>Run 2</summary>\n<details open><summary>middle</summary>\n</details>\n</details>\n" +
 		"<details><summary>Run 1</summary>\noldest\n</details>\n"
 	run3 := "<details><summary>Run 3</summary>\nnewest\n</details>\n"
-	run2 := "<details><summary>Run 2</summary>\nmiddle\n</details>\n"
+	run2 := "<details><summary>Run 2</summary>\n<details open><summary>middle</summary>\n</details>\n</details>\n"
 
 	if got, want := earlierRuns(comment, 1000), run3+run2+"<details><summary>Run 1</summary>\noldest\n</details>\n"; got != want {
 		t.Errorf("with room for every run, got %q, want %q", got, want)

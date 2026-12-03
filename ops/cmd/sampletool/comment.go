@@ -158,7 +158,10 @@ func earlierRuns(comment string, budget int) string {
 		if i+1 < len(starts) {
 			end = starts[i+1][0]
 		}
-		run := strings.Replace(comment[start[0]:end], "<details open>", "<details>", 1)
+		run := comment[start[0]:end]
+		if rest, open := strings.CutPrefix(run, "<details open>"); open {
+			run = "<details>" + rest
+		}
 		if b.Len()+len(run) > budget {
 			break
 		}
