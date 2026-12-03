@@ -1,0 +1,10 @@
+services:
+  vcsim:
+    build: .
+    ports:
+      - 8989:8989
+    restart: always
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '5'
