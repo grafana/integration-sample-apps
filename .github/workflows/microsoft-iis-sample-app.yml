@@ -1,0 +1,209 @@
+name: "Microsoft IIS Sample App"
+
+permissions:
+  contents: read
+
+on:
+  # To conserve resources we only run tests against main in PRs
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'sample-apps/microsoft-iis/**'
+      - '.github/workflows/microsoft-iis-sample-app.yml'
+
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  test-microsoft-iis-sample-app:
+    name: Test Microsoft IIS sample app on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and newest Windows Server versions that GitHub-hosted runners offer
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        shell: wsl-bash {0}
+
+    steps:
+      - name: Set git to use LF
+        shell: cmd
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Setup WSL
+        uses: Vampire/setup-wsl@d1da7f2c0322a5ee4f24975344f67fc0f5baf364 # v7.0.0
+        with:
+          distribution: Ubuntu-20.04
+          wsl-shell-command: bash -e -u -o pipefail
+
+      - name: Setup environment variables
+        run: |
+          echo 'PATH=$HOME/.local/bin:$PATH' >> ~/.vars
+          echo 'DEBIAN_FRONTEND=noninteractive' >> ~/.vars
+          source ~/.vars
+          echo $PATH
+
+      - name: Install Docker in WSL
+        run: |
+          source ~/.vars
+          
+          echo "Installing Docker in WSL..."
+          
+          # Install Docker if WSL lacks it
+          if ! command -v docker &> /dev/null; then
+            echo "Installing Docker dependencies..."
+            sudo apt-get update
+            sudo apt-get install -y ca-certificates curl gnupg lsb-release
+          
+            echo "Adding Docker GPG key..."
+            curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
+          
+            echo "Adding Docker repository..."
+            echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+          
+            echo "Installing Docker..."
+            sudo apt-get update
+            sudo apt-get install -y docker-ce docker-ce-cli containerd.io
+          
+            echo "Docker installed successfully"
+          else
+            echo "Docker already available"
+          fi
+          
+          # Start Docker service
+          sudo service docker start
+          
+          # Wait for Docker to be ready
+          timeout 60s bash -c 'until docker info >/dev/null 2>&1; do sleep 2; done'
+          
+          echo "Docker is ready"
+          docker --version
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      # sampletool runs inside WSL, so build it for Linux. Build it before the databases
+      # start, WSL2 would stop them during a Windows-side step
+      - name: Build control plane
+        shell: powershell
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: go build -o ops/bin/sampletool ./ops/cmd/sampletool
+
+      - name: Run Microsoft IIS sample app
+        shell: powershell
+        run: |
+          cd sample-apps/microsoft-iis
+
+          .\scripts\create_default_config.ps1 -LokiUrl "http://localhost:3100/loki/api/v1/push" -PrometheusUrl "http://localhost:9009/api/v1/push"
+
+          # Databases come up later, so early pushes buffer in the WAL.
+          # The load runs in its own process, so it continues through the metrics validation.
+          .\scripts\run.ps1 -LoadInBackground -LoadDurationSeconds 1200
+
+      # Start after the Windows setup, WSL2 stops its VM and these containers when idle
+      - name: Start Mimir and Loki containers
+        run: |
+          source ~/.vars
+
+          echo "Starting Mimir and Loki containers using docker-compose..."
+          
+          # Navigate to the docker-compose directory
+          cd ops/qa/dbs
+          
+          # Start services with docker compose
+          docker compose up -d
+          
+          echo "Database setup complete - Loki: localhost:3100, Mimir: localhost:9009"
+          
+          # Wait for containers to be running first
+          echo "Waiting for containers to be running..."
+          timeout 30s bash -c 'until [ "$(docker inspect -f {{.State.Running}} dbs-mimir-1)" == "true" ]; do sleep 2; done'
+          timeout 30s bash -c 'until [ "$(docker inspect -f {{.State.Running}} dbs-loki-1)" == "true" ]; do sleep 2; done'
+          
+          echo "Containers are running, waiting for services to be ready..."
+          
+          # Give services time to initialize
+          echo "Waiting for services to initialize..."
+          sleep 45
+          
+          # Check Mimir health using official readiness probe
+          echo "Checking Mimir health..."
+          for i in {1..30}; do
+            if curl -s http://localhost:9009/ready >/dev/null 2>&1; then
+              echo "✅ Mimir is ready"
+              break
+            fi
+            echo "Attempt $i/30: Mimir not ready yet..."
+            sleep 5
+            if [ $i -eq 30 ]; then
+              echo "⚠️ Mimir /ready endpoint not responding, but checking logs..."
+              docker logs dbs-mimir-1 --tail 10
+              # Don't fail here, continue to Loki check
+            fi
+          done
+          
+          # Check Loki health using official readiness probe
+          echo "Checking Loki health..."
+          for i in {1..30}; do
+            if curl -s http://localhost:3100/ready >/dev/null 2>&1; then
+              echo "✅ Loki is ready"
+              break
+            fi
+            echo "Attempt $i/30: Loki not ready yet..."
+            sleep 5
+            if [ $i -eq 30 ]; then
+              echo "⚠️ Loki /ready endpoint not responding, but checking logs..."
+              docker logs dbs-loki-1 --tail 10
+              # Don't fail here, continue with workflow
+            fi
+          done
+          
+          echo "✅ All services are ready"
+
+      - name: Wait for sample app to generate metrics
+        run: |
+          source ~/.vars
+          chmod +x ./ops/bin/sampletool
+          ./ops/bin/sampletool apps wait
+
+      - name: Validate metrics
+        run: |
+          source ~/.vars
+          ./ops/bin/sampletool apps test --apps microsoft-iis --prometheus localhost:9009
+
+      - name: Cleanup Docker containers
+        if: always()
+        run: |
+          source ~/.vars
+          
+          echo "Cleaning up Docker containers..."
+          
+          # Navigate to the docker-compose directory and stop services
+          cd ops/qa/dbs
+          docker compose down
+          
+          echo "Cleanup completed"
+
+      - name: Stop Alloy service
+        if: always()
+        shell: powershell
+        run: |
+          cd sample-apps/microsoft-iis
+          .\scripts\stop_alloy.ps1

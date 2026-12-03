@@ -32,13 +32,13 @@ jobs:
           dir_names_max_depth: 1
           matrix: true
 
-      - name: Filter out windows and deleted sample apps
+      - name: Filter out windows, microsoft-iis and deleted sample apps
         id: filtered-changes
         env:
           MODIFIED_DIRS: ${{ steps.changed-files.outputs.all_modified_files }}
         run: |
           set -euo pipefail
-          FILTERED_DIRS=$(jq -r '.[] | select(. != "windows")' <<< "${MODIFIED_DIRS}" |
+          FILTERED_DIRS=$(jq -r '.[] | select(. != "windows" and . != "microsoft-iis")' <<< "${MODIFIED_DIRS}" |
             while IFS= read -r dir; do
               if [[ -d "sample-apps/${dir}" ]]; then echo "${dir}"; fi
             done | jq -Rnc '[inputs]')
