@@ -39,4 +39,7 @@ defaultconfig:
 	mkdir -p $(CONFIG_FILE_DIR); \
 	echo "prom_url: http://$(PROMETHEUS_INSTANCE)/api/v1/push" >> $(CONFIG_FILE); \
 	echo "prom_user: your_prometheus_username" >> $(CONFIG_FILE); \
-	echo "prom_pass: your_prometheus_password" >> $(CONFIG_FILE)
+	echo "prom_pass: your_prometheus_password" >> $(CONFIG_FILE); \
+	echo "loki_url: http://$(LOKI_INSTANCE)/loki/api/v1/push" >> $(CONFIG_FILE); \
+	echo "loki_user: your_loki_username" >> $(CONFIG_FILE); \
+	echo "loki_pass: your_loki_password" >> $(CONFIG_FILE)

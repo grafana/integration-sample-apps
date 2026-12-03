@@ -15,4 +15,4 @@ USER vcsim
 
 EXPOSE 8989
 
-CMD ["vcsim", "-l", "0.0.0.0:8989", "-username", "sim", "-password", "sim", "-cluster", "2", "-host", "3", "-standalone-host", "1", "-pool", "1", "-vm", "2", "-ds", "2"]
+CMD ["vcsim", "-l", "0.0.0.0:8989", "-username", "sim", "-password", "sim", "-cluster", "2", "-host", "3", "-standalone-host", "1", "-pool", "1", "-vm", "2", "-ds", "2", "-syslog", "host.docker.internal:1514"]

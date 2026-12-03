@@ -28,6 +28,7 @@ func main() {
 	flag.IntVar(&model.Pool, "pool", model.Pool, "Number of resource pools per compute resource")
 	flag.IntVar(&model.Machine, "vm", model.Machine, "Number of virtual machines per resource pool")
 	flag.IntVar(&model.Datastore, "ds", model.Datastore, "Number of local datastores")
+	syslogAddr := flag.String("syslog", "", "Forward vCenter logs to this TCP syslog address")
 	flag.Parse()
 
 	if err := model.Create(); err != nil {
@@ -52,6 +53,10 @@ func main() {
 	s := model.Service.NewServer()
 	defer s.Close()
 	log.Printf("listening on %s", *listen)
+
+	if *syslogAddr != "" {
+		go forwardLogs(*syslogAddr)
+	}
 
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()

@@ -209,3 +209,127 @@ write_files:
             action        = "keep"
         }
     }
+
+    loki.write "grafana_cloud_loki" {
+      endpoint {
+        url = "{{ loki_url }}"
+
+        {% if loki_user and loki_pass -%}
+        basic_auth {
+          username = "{{ loki_user }}"
+          password = "{{ loki_pass }}"
+        }
+        {%- endif %}
+      }
+    }
+
+    loki.source.syslog "integrations_vsphere" {
+        forward_to = [loki.process.integrations_vsphere_drop.receiver]
+
+        listener {
+            address = "0.0.0.0:1514"
+            protocol = "tcp"
+            use_rfc5424_message = true
+            labels = {
+                job = "integrations/vsphere",
+            }
+        }
+    }
+
+    loki.process "integrations_vsphere_drop" {
+        forward_to = [loki.process.integrations_vsphere_labels.receiver]
+
+        stage.regex {
+            expression = "^<\\S+>\\S* \\d+-\\d+-\\d+T\\d+:\\d+:\\d+(\\.\\d+)?Z (?<instance>\\S+) (?<log_type>\\S+) .*$"
+        }
+
+        stage.labels {
+            values = {
+                log_type = "",
+                instance = "",
+            }
+        }
+
+        stage.match {
+            selector = "{log_type=~\".+\", log_type!=\"vpxd-main\", log_type!=\"vpxd-svcs-main\", log_type!=\"analytics\", log_type!=\"applmgmt\"}"
+            action = "drop"
+
+            drop_counter_reason = "vsphere_non_priority_logs"
+        }
+    }
+
+    loki.process "integrations_vsphere_labels" {
+        forward_to = [loki.write.grafana_cloud_loki.receiver]
+
+        stage.match {
+            selector = "{log_type=\"vpxd-main\"}"
+
+            stage.regex {
+                expression = "^.*vpxd-main \\S+ \\S+ \\S+ \\d+-\\d+-\\d+T\\d+:\\d+:\\d+\\.\\d+Z (?<level>\\w+)\\s+.*$"
+            }
+
+            stage.labels {
+                values = {
+                    level = "",
+                }
+            }
+        }
+
+        stage.match {
+            selector = "{log_type=\"vpxd-svcs-main\"}"
+
+            stage.regex {
+                expression = "^.*vpxd-svcs-main \\S+ \\S+ \\S+ \\d+-\\d+-\\d+T\\d+:\\d+:\\d+\\.\\d+Z \\[\\S+ \\[\\S*\\] (?<level>\\w+)\\s+.*$"
+            }
+
+            stage.labels {
+                values = {
+                    level = "",
+                }
+            }
+        }
+
+        stage.match {
+            selector = "{log_type=\"applmgmt\"}"
+
+            // applmgmt writes "[pid]LEVEL:" on vCenter 7 and 8, and "LEVEL applmgmt pid" on vCenter 9.1.
+            stage.regex {
+                expression = "^.+applmgmt \\S+ \\S+ \\S+ \\d+-\\d+-\\d+T\\S+(?: \\S+ \\S+)? \\[\\S+\\](?<level>\\w+):.*$"
+            }
+
+            stage.regex {
+                expression = "^.+applmgmt \\S+ \\S+ \\S+ \\d+-\\d+-\\d+T\\S+ (?<level>\\w+) applmgmt .*$"
+            }
+
+            stage.labels {
+                values = {
+                    level = "",
+                }
+            }
+        }
+
+        stage.match {
+            selector = "{log_type=\"analytics\"}"
+
+            stage.regex {
+                expression = "^.*analytics \\S+ \\S+ \\S+ \\d+-\\d+-\\d+T\\d+:\\d+:\\d+\\.\\d+Z \\S+\\s+(?<level>\\w+)\\s+.*$"
+            }
+
+            stage.labels {
+                values = {
+                    level = "",
+                }
+            }
+        }
+
+        stage.template {
+            source = "level"
+            template = "{% raw %}{{ ToLower .Value }}{% endraw %}"
+        }
+
+        stage.labels {
+            values = {
+                "level" = "",
+            }
+        }
+    }
