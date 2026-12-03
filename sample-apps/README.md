@@ -61,6 +61,8 @@ Listing a mixin uses the GitHub API, which allows 60 requests an hour without a 
 
 The comment is only posted for pull requests from branches of this repository. For pull requests from forks, the images are attached to the workflow run as the `screenshots-<sample-app>` artifact instead.
 
+The images of every run are kept while the pull request is open, so runs can be compared. When it is merged or closed, all but the latest run's images are deleted.
+
 # Excluding your sample-app from CI runs
 In some cases, such as sample-apps relying on cloud providers, externally hosted services, or other such edge-cases it may be impossible to automatically spin up and test them with Github Actions.
 
