@@ -95,7 +95,7 @@ The script writes the URLs to the `prometheus.remote_write "metrics_service"` an
   ```powershell
   Get-Website
   ```
-- **Check logs**: Review each site's access log under `C:\inetpub\logs\LogFiles\W3SVC<site-id>\`. `web-badid` writes none, because WAS disables its pool before it serves a request.
+- **Check logs**: Review each site's access log under `C:\inetpub\logs\LogFiles\W3SVC<site-id>\`. `web-badid` and `web-stopped` write none, because their pools never start a worker process.
 
 Every site gets page requests, including 404 and 500 responses. Each site's pool also gets one kind of load:
 
@@ -106,10 +106,12 @@ Every site gets page requests, including 404 and 500 responses. Each site's pool
 | `web-hang` | 4 | 8083 | `pool-hang` | In the load's first minutes, its worker process is suspended until WAS pings fail |
 | `web-stuck` | 5 | 8084 | `pool-stuck` | In the load's first minutes, its worker process is suspended before the pool recycles |
 | `web-badid` | 6 | 8085 | `pool-badid` | Runs as a user that doesn't exist, so WAS disables the pool |
+| `web-stopped` | 7 | 8086 | `pool-stopped` | Stopped, as an administrator would stop it |
 
-The sample app does not produce data for five of the metrics the integration reads:
+The sample app does not produce data for three of its expected metrics:
 
-- `windows_iis_blocked_async_io_requests_total` and `windows_iis_rejected_async_io_requests_total`: Microsoft documents these counters as always zero since IIS 6.
 - `windows_iis_server_metadata_cache_hits_total`: Stays at zero on IIS 10, while `windows_iis_worker_metadata_cache_hits_total` counts the same cache's hits.
 - `windows_iis_total_worker_process_startup_failures`: Counts only a worker process that starts but doesn't report to WAS within the pool's startup time limit.
 - `windows_iis_worker_threads`: ASP.NET hands each request off IIS's worker threads, so the count stays near zero.
+
+From v0.32.0, windows_exporter reports the four worker process failure metrics under new names, such as `windows_iis_worker_process_failures_total` in place of `windows_iis_total_worker_process_failures`. It also reports `windows_iis_worker_responses_total`. The expected metrics include the names from both versions. Alloy collects the v0.32.0 names once it includes windows_exporter v0.32.0 or later.
