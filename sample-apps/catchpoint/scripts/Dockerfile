@@ -1,4 +1,4 @@
-FROM --platform=linux/arm64 golang:latest@sha256:2005724102f45917a63e9d092fc0e4ea56ea575048ce147caad5f5f61502c365 as builder
+FROM --platform=linux/arm64 golang:latest@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 as builder
 
 WORKDIR /app
 
@@ -17,7 +17,7 @@ RUN go mod tidy
 
 # Build the application as a static binary
 RUN go build -ldflags '-extldflags "-static"' -o catchpoint-exporter ./cmd/catchpoint-exporter/main.go
-FROM --platform=linux/arm64 alpine:latest@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b as final
+FROM --platform=linux/arm64 alpine:latest@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc as final
 WORKDIR /root/
 
 COPY --from=builder /app/catchpoint-exporter .
