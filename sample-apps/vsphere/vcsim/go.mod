@@ -1,6 +1,6 @@
 module github.com/grafana/integration-sample-apps/sample-apps/vsphere/vcsim
 
-go 1.25.0
+go 1.27.4
 
 require github.com/vmware/govmomi v0.56.2
 
