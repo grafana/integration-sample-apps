@@ -15,7 +15,8 @@ $sites = @(
     @{ Name = "web-hang";  Id = 4; Port = 8083; Pool = "pool-hang" },
     @{ Name = "web-stuck"; Id = 5; Port = 8084; Pool = "pool-stuck" },
     @{ Name = "web-badid"; Id = 6; Port = 8085; Pool = "pool-badid" },
-    @{ Name = "web-stopped"; Id = 7; Port = 8086; Pool = "pool-stopped" }
+    @{ Name = "web-stopped"; Id = 7; Port = 8086; Pool = "pool-stopped" },
+    @{ Name = "web-queue"; Id = 8; Port = 8087; Pool = "pool-queue" }
 )
 
 foreach ($site in $sites) {
@@ -57,6 +58,13 @@ Set-ItemProperty "IIS:\AppPools\pool-badid" -Name processModel -Value @{
 # pool-stopped is stopped as an administrator would stop it, alongside pool-badid, which WAS
 # disables. autoStart keeps it stopped after a restart.
 Set-ItemProperty "IIS:\AppPools\pool-stopped" -Name autoStart -Value $false
+
+# The load recycles pool-queue while a WebSocket keeps its old worker busy, then sends a burst.
+# With overlapping rotation off, no worker takes requests until the old worker shuts down, so
+# HTTP.sys holds 10 requests in pool-queue's queue and rejects the rest. 10 is IIS's minimum
+# queue length. The request queue panels and the queue rejection alert then have data.
+Set-ItemProperty "IIS:\AppPools\pool-queue" -Name queueLength -Value 10
+Set-ItemProperty "IIS:\AppPools\pool-queue" -Name recycling.disallowOverlappingRotation -Value $true
 
 # WebDAV on web-main's dav folder lets the load script upload files and lock them.
 $apphost = "MACHINE/WEBROOT/APPHOST"

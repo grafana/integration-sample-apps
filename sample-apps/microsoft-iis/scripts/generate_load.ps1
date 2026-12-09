@@ -7,6 +7,7 @@ $ErrorActionPreference = "Continue"
 Import-Module WebAdministration
 
 $failureIntervalSeconds = 40
+$queueHoldSeconds = 15
 $suspensionCycles = 3
 
 $helpers = {
@@ -44,7 +45,7 @@ $jobs += Start-Job -InitializationScript $helpers -ArgumentList $endTime -Script
     $i = 0
     while ((Get-Date) -lt $EndTime) {
         $i++
-        foreach ($port in 8081, 8082, 8083, 8084, 8085, 8086) {
+        foreach ($port in 8081, 8082, 8083, 8084, 8085, 8086, 8087) {
             foreach ($path in "/", "/static/site.css", "/static/logo.svg", "/cached.aspx", "/missing-$i.html", "/broken/") {
                 Invoke-Http -Method GET -Url "http://localhost:$port$path"
             }
@@ -95,6 +96,45 @@ $jobs += Start-Job -InitializationScript $helpers -ArgumentList $endTime -Script
         Invoke-Http -Method PUT -Url "$dav/upload-$($i % 20).txt" -Body "upload $i" -UseDefaultCredentials
         Invoke-Http -Method PUT -Url "$dav/locked.txt" -Body "write $i" -UseDefaultCredentials
         Start-Sleep -Seconds 1
+    }
+}
+
+Write-Host "Filling pool-queue's request queue every $failureIntervalSeconds seconds..."
+$jobs += Start-Job -ArgumentList $endTime, $failureIntervalSeconds, $queueHoldSeconds -ScriptBlock {
+    param($EndTime, $IntervalSeconds, $HoldSeconds)
+    Import-Module WebAdministration
+    [System.Net.ServicePointManager]::DefaultConnectionLimit = 100
+    $none = [System.Threading.CancellationToken]::None
+    while ((Get-Date) -lt $EndTime) {
+        # The open WebSocket keeps the old worker from shutting down, so no worker takes
+        # requests from the queue until the socket closes.
+        $socket = New-Object System.Net.WebSockets.ClientWebSocket
+        try {
+            $socket.ConnectAsync([Uri]"ws://localhost:8087/echo.ashx", $none).Wait(10000) | Out-Null
+        } catch {
+        }
+        Restart-WebAppPool -Name "pool-queue" -ErrorAction SilentlyContinue
+        $requests = 1..60 | ForEach-Object {
+            $request = [System.Net.HttpWebRequest]::Create("http://localhost:8087/")
+            $request.Timeout = 60000
+            $request.KeepAlive = $false
+            $request.GetResponseAsync()
+        }
+        Start-Sleep -Seconds $HoldSeconds
+        try {
+            $socket.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "", $none).Wait(5000) | Out-Null
+        } catch {
+        } finally {
+            $socket.Dispose()
+        }
+        foreach ($response in $requests) {
+            try {
+                $response.Wait(60000) | Out-Null
+                $response.Result.Close()
+            } catch {
+            }
+        }
+        Start-Sleep -Seconds ($IntervalSeconds - $HoldSeconds)
     }
 }
 

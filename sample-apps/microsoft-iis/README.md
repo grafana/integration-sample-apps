@@ -107,6 +107,7 @@ Every site gets page requests, including 404 and 500 responses. Each site's pool
 | `web-stuck` | 5 | 8084 | `pool-stuck` | In the load's first minutes, its worker process is suspended before the pool recycles |
 | `web-badid` | 6 | 8085 | `pool-badid` | Runs as a user that doesn't exist, so WAS disables the pool |
 | `web-stopped` | 7 | 8086 | `pool-stopped` | Stopped, as an administrator would stop it |
+| `web-queue` | 8 | 8087 | `pool-queue` | Every 40 seconds, the pool recycles while a WebSocket keeps its old worker process busy, and a burst of 60 requests fills its HTTP.sys queue of 10. HTTP.sys rejects the rest with a 503 |
 
 The sample app does not produce data for three of its expected metrics:
 
@@ -114,4 +115,4 @@ The sample app does not produce data for three of its expected metrics:
 - `windows_iis_total_worker_process_startup_failures`: Counts only a worker process that starts but doesn't report to WAS within the pool's startup time limit.
 - `windows_iis_worker_threads`: ASP.NET hands each request off IIS's worker threads, so the count stays near zero.
 
-From v0.32.0, windows_exporter reports the four worker process failure metrics under new names, such as `windows_iis_worker_process_failures_total` in place of `windows_iis_total_worker_process_failures`. It also reports `windows_iis_worker_responses_total`. The expected metrics include the names from both versions. Alloy collects the v0.32.0 names once it includes windows_exporter v0.32.0 or later.
+From v0.32.0, windows_exporter reports the four worker process failure metrics and three of the HTTP.sys request queue metrics under new names, such as `windows_iis_worker_process_failures_total` in place of `windows_iis_total_worker_process_failures`. It also reports `windows_iis_worker_responses_total`. The expected metrics include the names from both versions. Alloy collects the v0.32.0 names once it includes windows_exporter v0.32.0 or later.
