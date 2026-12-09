@@ -436,6 +436,33 @@ write_files:
     const STATUSES = ['new', 'active', 'done'];
     let counter = 0;
 
+    // Chunk events exist only behind mongos. A small range-sharded collection
+    // gives them a chunk to split and move without touching loadgen.events.
+    const CHUNKS_NS = 'loadgen.chunks';
+    const sharded = db.hello().msg === 'isdbgrid';
+    if (sharded) {
+      try {
+        sh.shardCollection(CHUNKS_NS, { key: 1 });
+        if (target.chunks.estimatedDocumentCount() === 0) {
+          target.chunks.insertMany(Array.from({ length: 100 }, (_, i) => ({ key: i * 10 })));
+        }
+      } catch (e) { print('chunks: ' + e); }
+    }
+
+    // Split, merge and move the collection's one chunk -> split and moveChunk
+    // entries in config.changelog, which the chunk event panels read.
+    function chunkEvents() {
+      const config = db.getSiblingDB('config');
+      const uuid = config.collections.findOne({ _id: CHUNKS_NS }).uuid;
+      const from = config.chunks.findOne({ uuid: uuid }).shard;
+      const to = config.shards.findOne({ _id: { $ne: from } })._id;
+      sh.splitAt(CHUNKS_NS, { key: 500 });
+      db.adminCommand({ mergeChunks: CHUNKS_NS, bounds: [{ key: MinKey }, { key: MaxKey }] });
+      // _waitForDelete clears the moved range on the donor before returning.
+      // Without it the next move back waits out the 15 minute orphan cleanup delay.
+      db.adminCommand({ moveChunk: CHUNKS_NS, find: { key: 0 }, to: to, _waitForDelete: true });
+    }
+
     while (true) {
       counter++;
 
@@ -471,6 +498,11 @@ write_files:
           const oldIds = target.events.find().sort({ _id: 1 }).limit(500).toArray().map(d => d._id);
           if (oldIds.length) target.events.deleteMany({ _id: { $in: oldIds } });
         } catch (e) { print('delete: ' + e); }
+      }
+
+      // About every 2 minutes, so the exporter's 10 minute changelog window always holds events.
+      if (sharded && counter % 50 === 0) {
+        try { chunkEvents(); } catch (e) { print('chunk events: ' + e); }
       }
 
       sleep(2000);
