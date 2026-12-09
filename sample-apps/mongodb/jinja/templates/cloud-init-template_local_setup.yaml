@@ -508,6 +508,33 @@ write_files:
       sleep(2000);
     }
 
+# Run by `make queue-writes`. Holds the write lock a backup takes while two
+# inserts wait behind it, so globalLock.currentQueue reports queued writers.
+# The hold is longer than Alloy's default 60s scrape interval, so at least one
+# scrape lands inside it.
+- owner: root:root
+  path: /usr/local/bin/queue-writes
+  permissions: '0755'
+  content: |
+    #!/bin/bash
+    exec mongosh --quiet mongodb://localhost:27024 --eval '
+      const events = db.getSiblingDB("loadgen").events;
+      db.fsyncLock();
+      try {
+        for (let i = 0; i < 2; i++) {
+          (async () => events.insertOne({ key: i, status: "new", createdAt: new Date() }))()
+            .catch(e => print("queued insert: " + e));
+        }
+        print("Holding the write lock for 65 seconds");
+        sleep(65000);
+      } finally {
+        db.fsyncUnlock();
+      }
+      print("Released the write lock");
+      // Let the two inserts finish before the shell exits.
+      sleep(2000);
+    '
+
 - owner: root:root
   path: /etc/systemd/system/mongodb-loadgen.service
   content: |

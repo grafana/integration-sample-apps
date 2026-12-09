@@ -11,7 +11,7 @@ MEMORY ?= 4G
 # Import last to ensure expected parameters are set and available to import from this file
 include ../Makefile
 
-.PHONY: run run-single run-ci stop fetch-prometheus-metrics render-config launch-vm clean defaultconfig
+.PHONY: run run-single run-ci stop queue-writes fetch-prometheus-metrics render-config launch-vm clean defaultconfig
 
 # Launch the sharded cluster (config server + two shards + mongos)
 run: launch-vm
@@ -30,6 +30,9 @@ stop:
 	@multipass stop $(VM_NAME)
 	@multipass delete $(VM_NAME)
 	@multipass purge
+
+queue-writes:
+	@multipass exec $(VM_NAME) -- queue-writes
 
 fetch-prometheus-metrics:
 	@multipass exec $(VM_NAME) -- curl http://localhost:9127/metrics > prometheus_metrics
