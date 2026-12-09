@@ -57,6 +57,7 @@ The sample app installs MongoDB 8.0 on Ubuntu 24.04 by default. Set `MONGODB_VER
 
 - `UBUNTU_VERSION`: MongoDB 7.0 has no packages for Ubuntu 24.04, so it runs on Ubuntu 22.04.
 - `MONGODB_KEY_VERSION`: the release series in the name of the package signing key. It defaults to `MONGODB_VERSION`. MongoDB 9.0 is signed with the `server-9` key.
+- MongoDB 9.0 needs mongodb_exporter v0.54.0 or later to scrape without errors. Alloy v1.22.0 includes v0.47.2, so the tested versions are 7.0 and 8.0.
 
 ## Testing queued operations
 
