@@ -222,8 +222,8 @@ jobs:
           BASE: ${{ steps.store.outputs.base }}
         run: |
           go run ./ops/cmd/sampletool ci screenshot-comment "${RUNNER_TEMP}/screenshots" \
-            --run-number "${GITHUB_RUN_NUMBER}" --sha "${SHA}" \
-            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --run-number "${GITHUB_RUN_NUMBER}" --run-attempt "${GITHUB_RUN_ATTEMPT}" --sha "${SHA}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
             ${BASE:+--base-url "${BASE}"} --earlier "${RUNNER_TEMP}/earlier.md" > "${RUNNER_TEMP}/comment.md"
 
       - name: Comment on the pull request

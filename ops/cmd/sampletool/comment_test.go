@@ -64,6 +64,12 @@ func TestScreenshotComment(t *testing.T) {
 		}
 	}
 
+	rerun := run
+	rerun.attempt = "2"
+	if got, want := screenshotComment(groups, rerun, ""), "<summary>Run 8 · attempt 2 · commit 0123456"; !strings.Contains(got, want) {
+		t.Errorf("for a re-run, the comment has no %q:\n%s", want, got)
+	}
+
 	noBase := run
 	noBase.baseURL = ""
 	if got := screenshotComment(groups, noBase, ""); !strings.Contains(got, "could not be stored") || strings.Contains(got, "![") {

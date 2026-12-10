@@ -72,7 +72,7 @@ func screenshotGroups(dir string) ([]screenshotGroup, error) {
 
 // screenshotRun is the run a comment is written for.
 type screenshotRun struct {
-	number, sha, url string
+	number, attempt, sha, url string
 	// baseURL serves the images. Without it, the comment points to the run's artifacts.
 	baseURL string
 	time    time.Time
@@ -96,7 +96,11 @@ func screenshotComment(groups []screenshotGroup, run screenshotRun, earlier stri
 func (r screenshotRun) section(body string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n### Dashboard screenshots\n\n", commentMarker)
-	fmt.Fprintf(&b, "<details open><summary>Run %s · commit %.7s · %s</summary>\n\n<blockquote>\n\n", r.number, r.sha, r.time.UTC().Format("02 Jan 15:04 UTC"))
+	run := "Run " + r.number
+	if r.attempt != "" && r.attempt != "1" {
+		run += " · attempt " + r.attempt
+	}
+	fmt.Fprintf(&b, "<details open><summary>%s · commit %.7s · %s</summary>\n\n<blockquote>\n\n", run, r.sha, r.time.UTC().Format("02 Jan 15:04 UTC"))
 	fmt.Fprintf(&b, "Rendered from the data each sample-app produced in [this run](%s), covering its last %.0f minutes.\n", r.url, screenshotWindow.Minutes())
 	b.WriteString(body)
 	closeDetails(&b)
@@ -164,12 +168,13 @@ func earlierRuns(comment string, budget int) string {
 }
 
 type ciScreenshotCommentCmd struct {
-	Dir       string `arg:"" type:"existingdir" help:"Directory of the downloaded screenshots-<app> artifacts."`
-	RunNumber string `required:"" help:"Number of the workflow run."`
-	SHA       string `required:"" help:"Commit the run tested."`
-	RunURL    string `required:"" help:"Link to the run, whose artifacts hold the images."`
-	BaseURL   string `help:"URL the images are served under. Without it, the comment points to the run's artifacts."`
-	Earlier   string `type:"existingfile" help:"File holding the current comment, whose runs are carried over."`
+	Dir        string `arg:"" type:"existingdir" help:"Directory of the downloaded screenshots-<app> artifacts."`
+	RunNumber  string `required:"" help:"Number of the workflow run."`
+	RunAttempt string `help:"Attempt of the workflow run, shown in the comment from the second attempt on."`
+	SHA        string `required:"" help:"Commit the run tested."`
+	RunURL     string `required:"" help:"Link to the run, whose artifacts hold the images."`
+	BaseURL    string `help:"URL the images are served under. Without it, the comment points to the run's artifacts."`
+	Earlier    string `type:"existingfile" help:"File holding the current comment, whose runs are carried over."`
 }
 
 func (c *ciScreenshotCommentCmd) Run() error {
@@ -187,7 +192,7 @@ func (c *ciScreenshotCommentCmd) write(w io.Writer, now time.Time) error {
 			return err
 		}
 	}
-	run := screenshotRun{number: c.RunNumber, sha: c.SHA, url: c.RunURL, baseURL: c.BaseURL, time: now}
+	run := screenshotRun{number: c.RunNumber, attempt: c.RunAttempt, sha: c.SHA, url: c.RunURL, baseURL: c.BaseURL, time: now}
 	_, err = io.WriteString(w, screenshotComment(groups, run, string(earlier)))
 	return err
 }
