@@ -62,3 +62,5 @@ To get started with the sample app, follow these steps:
   ```bash
   journalctl -u alloy.service
   ```
+
+<!-- Fork PR token test, do not merge -->
