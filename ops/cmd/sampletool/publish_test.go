@@ -36,12 +36,13 @@ func TestPublishScreenshots(t *testing.T) {
 		}
 	}))
 	defer github.Close()
-	defer func(api, raw string) { githubAPI, rawContentURL = api, raw }(githubAPI, rawContentURL)
+	defer func(api, raw, url string) { githubAPI, rawContentURL, githubURL = api, raw, url }(githubAPI, rawContentURL, githubURL)
 	githubAPI, rawContentURL = github.URL, github.URL+"/raw"
 	t.Setenv("GITHUB_TOKEN", "test-token")
 
 	// The images are pushed to a local repository in place of GitHub
 	server := t.TempDir()
+	githubURL = "file://" + server
 	remote := filepath.Join(server, "owner", "repo")
 	if out, err := exec.Command("git", "init", "--quiet", "--bare", remote).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
@@ -55,7 +56,7 @@ func TestPublishScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c := ciPublishScreenshotsCmd{Dir: dir, PR: 5, SHA: "0123456789", Repo: "owner/repo", Server: "file://" + server, RunID: "42", RunNumber: "9", RunAttempt: "2"}
+	c := ciPublishScreenshotsCmd{Dir: dir, PR: 5, SHA: "0123456789", Repo: "owner/repo", RunID: "42", RunNumber: "9", RunAttempt: "2"}
 	if err := c.publish(context.Background(), time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}

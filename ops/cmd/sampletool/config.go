@@ -72,6 +72,7 @@ const (
 
 // GitHub URLs
 var (
+	githubURL      = "https://github.com"
 	githubAPI      = "https://api.github.com"
 	jsonnetLibsAPI = githubAPI + "/repos/grafana/jsonnet-libs"
 	rawContentURL  = "https://raw.githubusercontent.com"

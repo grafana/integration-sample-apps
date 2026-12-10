@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -23,21 +22,12 @@ type ciPublishScreenshotsCmd struct {
 	PR         int    `name:"pr" required:"" help:"Number of the pull request to comment on."`
 	SHA        string `required:"" help:"Commit the run tested."`
 	Repo       string `required:"" env:"GITHUB_REPOSITORY" help:"The owner/name repository the images are stored in."`
-	Server     string `default:"https://github.com" env:"GITHUB_SERVER_URL" help:"GitHub's URL."`
 	RunID      string `required:"" env:"GITHUB_RUN_ID" help:"ID of the workflow run."`
 	RunNumber  string `required:"" env:"GITHUB_RUN_NUMBER" help:"Number of the workflow run."`
 	RunAttempt string `default:"1" env:"GITHUB_RUN_ATTEMPT" help:"Attempt of the workflow run, shown in the comment from the second attempt on."`
 }
 
-var ownerName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-
 func (c *ciPublishScreenshotsCmd) Run(ctx context.Context) error {
-	if !ownerName.MatchString(c.Repo) {
-		return fmt.Errorf("%q is not an owner/name repository", c.Repo)
-	}
-	if os.Getenv("GITHUB_TOKEN") == "" {
-		return errors.New("GITHUB_TOKEN must be set to store the images and comment")
-	}
 	return c.publish(ctx, time.Now())
 }
 
@@ -62,7 +52,7 @@ func (c *ciPublishScreenshotsCmd) publish(ctx context.Context, now time.Time) er
 		number:  c.RunNumber,
 		attempt: c.RunAttempt,
 		sha:     c.SHA,
-		url:     fmt.Sprintf("%s/%s/actions/runs/%s/attempts/%s", c.Server, c.Repo, c.RunID, c.RunAttempt),
+		url:     fmt.Sprintf("%s/%s/actions/runs/%s/attempts/%s", githubURL, c.Repo, c.RunID, c.RunAttempt),
 		time:    now,
 	}
 	// Without the images the comment points to the run's artifacts instead
@@ -96,7 +86,7 @@ func (c *ciPublishScreenshotsCmd) storeImages(ctx context.Context, first string)
 	credentials := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + os.Getenv("GITHUB_TOKEN")))
 	env := append(os.Environ(),
 		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=http."+c.Server+"/.extraheader",
+		"GIT_CONFIG_KEY_0=http."+githubURL+"/.extraheader",
 		"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic "+credentials,
 		"GIT_AUTHOR_NAME="+commentAuthor, "GIT_AUTHOR_EMAIL="+commentAuthorEmail,
 		"GIT_COMMITTER_NAME="+commentAuthor, "GIT_COMMITTER_EMAIL="+commentAuthorEmail,
@@ -115,7 +105,7 @@ func (c *ciPublishScreenshotsCmd) storeImages(ctx context.Context, first string)
 		{"init", "--quiet"},
 		{"add", "--", "*.png"},
 		{"commit", "--quiet", "--message", fmt.Sprintf("Dashboard screenshots for #%d", c.PR)},
-		{"push", "--quiet", c.Server + "/" + c.Repo, "HEAD:" + ref},
+		{"push", "--quiet", githubURL + "/" + c.Repo, "HEAD:" + ref},
 	} {
 		if _, err := git(args...); err != nil {
 			return "", err
