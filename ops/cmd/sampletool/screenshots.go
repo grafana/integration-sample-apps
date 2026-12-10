@@ -64,7 +64,8 @@ func mixinDashboards(ctx context.Context, mixin, ref string) ([]dashboard, error
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	// Without a token GitHub allows 60 requests an hour, shared by CI runners.
+	// Without a token, GitHub allows 60 requests an hour per IP address. So CI passes
+	// GITHUB_TOKEN, which allows 1,000 an hour.
 	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -184,8 +185,11 @@ func renderDashboard(ctx context.Context, grafana, url string) ([]byte, error) {
 		return nil, fmt.Errorf("unexpected import response: %.200s", reply)
 	}
 
+	renderCtx, cancel := context.WithTimeout(ctx, renderTimeout+renderSlack)
+	defer cancel()
 	// height=-1 asks the renderer for the whole page rather than one screen.
-	image, err := request(ctx, http.MethodGet, fmt.Sprintf("%s/render/d/%s/_?orgId=1&from=now-%.0fm&to=now&tz=UTC&kiosk=true&width=%d&height=-1", grafana, imported.UID, screenshotWindow.Minutes(), screenshotWidth), nil)
+	image, err := request(renderCtx, http.MethodGet, fmt.Sprintf("%s/render/d/%s/_?orgId=1&from=now-%.0fm&to=now&tz=UTC&kiosk=true&width=%d&height=-1&timeout=%.0f",
+		grafana, imported.UID, screenshotWindow.Minutes(), screenshotWidth, renderTimeout.Seconds()), nil)
 	if err == nil && !bytes.HasPrefix(image, []byte("\x89PNG")) {
 		err = fmt.Errorf("the renderer returned no image: %.200s", image)
 	}

@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
-	"time"
 
 	"github.com/alecthomas/kong"
 )
@@ -75,7 +74,7 @@ func (f *appsFlag) AfterApply(root repoRoot) (err error) {
 
 type dbsUpCmd struct {
 	dbsFlag `embed:""`
-	Grafana bool `help:"Also start Grafana, for local development."`
+	Grafana bool `help:"Also start Grafana."`
 }
 
 func (c *dbsUpCmd) Run(ctx context.Context, root repoRoot) error {
@@ -193,8 +192,7 @@ var httpClient = func() *http.Client {
 		}
 		return new(net.Dialer).DialContext(ctx, network, addr)
 	}
-	// Rendering a large dashboard can take minutes.
-	return &http.Client{Timeout: 5 * time.Minute, Transport: transport}
+	return &http.Client{Transport: transport}
 }()
 
 // request returns the body of a successful HTTP response. A body is sent as JSON.

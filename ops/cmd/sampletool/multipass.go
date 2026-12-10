@@ -86,7 +86,7 @@ func dbsUp(ctx context.Context, root, name string, grafana bool) error {
 		{"exec", name, "--", "bash", "-c", "docker-compose -f " + dbsCompose + " up -d"},
 	}
 	if grafana {
-		fmt.Println("Configuring extras for local development")
+		fmt.Println("Starting Grafana")
 		steps = append(steps, []string{"exec", name, "--", "bash", "-c", "docker-compose -f " + grafanaCompose + " up -d"})
 	}
 	for _, step := range steps {

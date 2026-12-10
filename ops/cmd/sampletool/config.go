@@ -56,6 +56,9 @@ const (
 	defaultMixinRef  = "master"
 	screenshotWindow = 5 * time.Minute
 	screenshotWidth  = 1600 // in pixels
+	// Grafana stops a render after renderTimeout. sampletool waits renderSlack longer, so that Grafana's error arrives first.
+	renderTimeout = 60 * time.Second
+	renderSlack   = 30 * time.Second
 
 	// commentMarker starts the screenshot comment, which is how CI finds it among
 	// other comments by github-actions[bot].
