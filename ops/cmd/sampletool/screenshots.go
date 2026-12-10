@@ -15,11 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 )
-
-// grafanaComposeUp starts Grafana and its image renderer in the databases VM.
-const grafanaComposeUp = "docker-compose -f " + grafanaCompose + " up -d"
 
 // mixinLine matches jsonnet-libs/<mixin>, optionally followed by @<ref>.
 var mixinLine = regexp.MustCompile(`^jsonnet-libs/([A-Za-z0-9][A-Za-z0-9._-]*)(?:@([A-Za-z0-9][A-Za-z0-9._/-]*))?$`)
@@ -32,7 +28,7 @@ type dashboard struct{ url, mixin, ref string }
 // either the https URL of a dashboard JSON file, or jsonnet-libs/<mixin>[@ref]
 // for every dashboard in that mixin's dashboards_out, at master by default.
 func (a app) dashboards(ctx context.Context) ([]dashboard, error) {
-	file := filepath.Join(a.dir, "tests", "dashboards")
+	file := filepath.Join(a.dir, dashboardsFile)
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -44,7 +40,7 @@ func (a app) dashboards(ctx context.Context) ([]dashboard, error) {
 			continue
 		}
 		if m := mixinLine.FindStringSubmatch(line); m != nil {
-			fromMixin, err := mixinDashboards(ctx, m[1], cmp.Or(m[2], "master"))
+			fromMixin, err := mixinDashboards(ctx, m[1], cmp.Or(m[2], defaultMixinRef))
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", file, err)
 			}
@@ -58,9 +54,6 @@ func (a app) dashboards(ctx context.Context) ([]dashboard, error) {
 	}
 	return listed, nil
 }
-
-// jsonnetLibsAPI is the GitHub API of grafana/jsonnet-libs, replaced in tests.
-var jsonnetLibsAPI = "https://api.github.com/repos/grafana/jsonnet-libs"
 
 // mixinDashboards returns the dashboards a jsonnet-libs mixin has built into
 // its dashboards_out directory at ref.
@@ -110,43 +103,17 @@ func appsScreenshot(ctx context.Context, root string, apps []app, dbsName string
 			return err
 		}
 		if len(listed) == 0 {
-			fmt.Printf("%s lists no dashboards in tests/dashboards, nothing to capture\n", a.name)
+			fmt.Printf("%s lists no dashboards in %s, nothing to capture\n", a.name, dashboardsFile)
 			continue
 		}
 		if grafana == "" {
-			if grafana, err = startGrafana(ctx, dbsName); err != nil {
+			if grafana, err = dbsGrafana(ctx, dbsName); err != nil {
 				return err
 			}
 		}
-		errs = append(errs, screenshotApp(ctx, grafana, listed, filepath.Join(root, "screenshots", a.name)))
+		errs = append(errs, screenshotApp(ctx, grafana, listed, filepath.Join(root, screenshotsDir, a.name)))
 	}
 	return errors.Join(errs...)
-}
-
-// startGrafana starts Grafana in the databases VM, if it is not running yet,
-// and returns its URL once it answers.
-func startGrafana(ctx context.Context, dbsName string) (string, error) {
-	if err := multipass(ctx, "exec", dbsName, "--", "bash", "-c", grafanaComposeUp); err != nil {
-		return "", err
-	}
-	ip, err := multipassIP(ctx, dbsName)
-	if err != nil {
-		return "", err
-	}
-	grafana := "http://" + ip + ":3000"
-	for deadline := time.Now().Add(2 * time.Minute); ; {
-		if _, err = request(ctx, http.MethodGet, grafana+"/api/health", nil); err == nil {
-			return grafana, nil
-		}
-		if time.Now().After(deadline) {
-			return "", fmt.Errorf("Grafana is not ready: %w", err)
-		}
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(3 * time.Second):
-		}
-	}
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]`)
@@ -192,7 +159,7 @@ func screenshotApp(ctx context.Context, grafana string, dashboards []dashboard, 
 var errSharedExport = errors.New("exported for sharing with __inputs, which is not supported")
 
 // renderDashboard downloads a dashboard, imports it into Grafana and returns a
-// full-page PNG of it covering the last 5 minutes.
+// full-page PNG of it covering the last screenshotWindow period.
 func renderDashboard(ctx context.Context, grafana, url string) ([]byte, error) {
 	raw, err := request(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -218,7 +185,7 @@ func renderDashboard(ctx context.Context, grafana, url string) ([]byte, error) {
 	}
 
 	// height=-1 asks the renderer for the whole page rather than one screen.
-	image, err := request(ctx, http.MethodGet, grafana+"/render/d/"+imported.UID+"/_?orgId=1&from=now-5m&to=now&tz=UTC&kiosk=true&width=1600&height=-1", nil)
+	image, err := request(ctx, http.MethodGet, fmt.Sprintf("%s/render/d/%s/_?orgId=1&from=now-%.0fm&to=now&tz=UTC&kiosk=true&width=%d&height=-1", grafana, imported.UID, screenshotWindow.Minutes(), screenshotWidth), nil)
 	if err == nil && !bytes.HasPrefix(image, []byte("\x89PNG")) {
 		err = fmt.Errorf("the renderer returned no image: %.200s", image)
 	}

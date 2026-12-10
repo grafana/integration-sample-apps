@@ -99,7 +99,8 @@ jobs:
 
       - name: Setup databases
         if: steps.check_ci_support.outputs.run == 'true'
-        run: sampletool dbs up --dbs dbs
+        # Grafana renders the dashboard screenshots
+        run: sampletool dbs up --dbs dbs --grafana
 
       - name: Run ${{ matrix.sample-app }} sample-app
         id: run_sample_app

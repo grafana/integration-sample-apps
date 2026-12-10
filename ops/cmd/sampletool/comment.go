@@ -14,13 +14,6 @@ import (
 	"time"
 )
 
-// commentMarker starts the screenshot comment, which is how CI finds it among
-// other comments by github-actions[bot].
-const commentMarker = "<!-- sample-app-screenshots -->"
-
-// commentLimit keeps the comment under GitHub's 65536-character limit.
-const commentLimit = 65000
-
 // The images are <app>/<dashboard>.png, or <app>/<ref>/<mixin>/<dashboard>.png
 // for one listed from a mixin. The names come from the pull request, so others
 // are left out of the comment.
@@ -66,7 +59,7 @@ func screenshotGroups(dir string) ([]screenshotGroup, error) {
 	byName := func(a, b [3]string) int { return slices.Compare(a[:], b[:]) }
 	for _, key := range slices.SortedFunc(maps.Keys(mixins), byName) {
 		mixin, ref, app := key[0], key[1], key[2]
-		if ref != "master" {
+		if ref != defaultMixinRef {
 			mixin += "@" + ref
 		}
 		groups = append(groups, screenshotGroup{mixin + " · " + app + " sample-app", mixins[key]})
@@ -104,7 +97,7 @@ func (r screenshotRun) section(body string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n### Dashboard screenshots\n\n", commentMarker)
 	fmt.Fprintf(&b, "<details open><summary>Run %s · commit %.7s · %s</summary>\n\n<blockquote>\n\n", r.number, r.sha, r.time.UTC().Format("02 Jan 15:04 UTC"))
-	fmt.Fprintf(&b, "Rendered from the data each sample-app produced in [this run](%s), covering its last 5 minutes.\n", r.url)
+	fmt.Fprintf(&b, "Rendered from the data each sample-app produced in [this run](%s), covering its last %.0f minutes.\n", r.url, screenshotWindow.Minutes())
 	b.WriteString(body)
 	closeDetails(&b)
 	b.WriteString("\n")
