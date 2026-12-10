@@ -58,18 +58,7 @@ func (a app) dashboards(ctx context.Context) ([]dashboard, error) {
 // mixinDashboards returns the dashboards a jsonnet-libs mixin has built into
 // its dashboards_out directory at ref.
 func mixinDashboards(ctx context.Context, mixin, ref string) ([]dashboard, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		jsonnetLibsAPI+"/contents/"+mixin+"/dashboards_out?ref="+url.QueryEscape(ref), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	// Without a token, GitHub allows 60 requests an hour per IP address. So CI passes
-	// GITHUB_TOKEN, which allows 1,000 an hour.
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	data, err := do(req)
+	data, err := githubRequest(ctx, http.MethodGet, jsonnetLibsAPI+"/contents/"+mixin+"/dashboards_out?ref="+url.QueryEscape(ref), nil)
 	if err != nil {
 		return nil, fmt.Errorf("listing the dashboards of %s@%s: %w", mixin, ref, err)
 	}

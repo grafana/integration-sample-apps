@@ -30,6 +30,7 @@ func TestParsesCommands(t *testing.T) {
 		"k3s up --cluster demo":                    "",
 		"dbs up --dbs mine --grafana":              "",
 		"apps screenshot --apps docker --dbs mine": "",
+		"ci publish-screenshots dir --sha abc":     "--pr",
 	} {
 		_, err := parser.Parse(strings.Fields(args))
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {

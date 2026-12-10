@@ -62,12 +62,20 @@ const (
 
 	// commentMarker starts the screenshot comment, which is how CI finds it among
 	// other comments by github-actions[bot].
-	commentMarker = "<!-- sample-app-screenshots -->"
-	// commentLimit keeps the comment under GitHub's 65536-character limit.
-	commentLimit = 65000
+	commentMarker      = "<!-- sample-app-screenshots -->"
+	commentLimit       = 65000 // Keep the comment under GitHub's 65536-character limit.
+	commentAuthor      = "github-actions[bot]"
+	commentAuthorEmail = "41898282+github-actions[bot]@users.noreply.github.com"
+	imageLinkAttempts  = 5
+	imageLinkInterval  = 3 * time.Second
 )
 
-var jsonnetLibsAPI = "https://api.github.com/repos/grafana/jsonnet-libs"
+// GitHub URLs
+var (
+	githubAPI      = "https://api.github.com"
+	jsonnetLibsAPI = githubAPI + "/repos/grafana/jsonnet-libs"
+	rawContentURL  = "https://raw.githubusercontent.com"
+)
 
 // The VMs and their installations
 const (

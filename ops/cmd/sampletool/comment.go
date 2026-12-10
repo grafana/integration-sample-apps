@@ -2,10 +2,8 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -165,34 +163,4 @@ func earlierRuns(comment string, budget int) string {
 		b.WriteString(run)
 	}
 	return b.String()
-}
-
-type ciScreenshotCommentCmd struct {
-	Dir        string `arg:"" type:"existingdir" help:"Directory of the downloaded screenshots-<app> artifacts."`
-	RunNumber  string `required:"" help:"Number of the workflow run."`
-	RunAttempt string `help:"Attempt of the workflow run, shown in the comment from the second attempt on."`
-	SHA        string `required:"" help:"Commit the run tested."`
-	RunURL     string `required:"" help:"Link to the run, whose artifacts hold the images."`
-	BaseURL    string `help:"URL the images are served under. Without it, the comment points to the run's artifacts."`
-	Earlier    string `type:"existingfile" help:"File holding the current comment, whose runs are carried over."`
-}
-
-func (c *ciScreenshotCommentCmd) Run() error {
-	return c.write(os.Stdout, time.Now())
-}
-
-func (c *ciScreenshotCommentCmd) write(w io.Writer, now time.Time) error {
-	groups, err := screenshotGroups(c.Dir)
-	if err != nil {
-		return err
-	}
-	var earlier []byte
-	if c.Earlier != "" {
-		if earlier, err = os.ReadFile(c.Earlier); err != nil {
-			return err
-		}
-	}
-	run := screenshotRun{number: c.RunNumber, attempt: c.RunAttempt, sha: c.SHA, url: c.RunURL, baseURL: c.BaseURL, time: now}
-	_, err = io.WriteString(w, screenshotComment(groups, run, string(earlier)))
-	return err
 }

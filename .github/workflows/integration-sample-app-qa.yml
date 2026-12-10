@@ -171,72 +171,10 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/screenshots
 
-      - name: Store the screenshots
-        id: store
+      - name: Post the screenshots
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Stores the images under refs/screenshots/ and comments on the pull request
+          GITHUB_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          SCREENSHOTS: ${{ runner.temp }}/screenshots
-        run: |
-          # The download creates no directory when no sample-app produced screenshots
-          mkdir -p "${SCREENSHOTS}" && cd "${SCREENSHOTS}"
-          first=$(find . -name '*.png' -printf '%P\n' -quit)
-          if [ -z "${first}" ]; then
-            echo "No sample-app produced screenshots"
-            exit 0
-          fi
-          # The images go to a ref of their own in this repository
-          git init --quiet
-          git add -- '*.png'
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet --message "Dashboard screenshots for #${PR}"
-          base=""
-          if git push --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" "HEAD:refs/screenshots/pr-${PR}/run-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"; then
-            url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/$(git rev-parse HEAD)"
-            # The links take a moment to work
-            for attempt in 1 2 3 4 5; do
-              if curl --silent --fail --head --output /dev/null "${url}/${first}"; then base="${url}"; break; fi
-              sleep 3
-            done
-          fi
-
-          # Other workflows comment as github-actions[bot] too, so the screenshot comment is found by its marker
-          comment=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- sample-app-screenshots -->"))) | .id' | tail -n 1)
-          if [ -n "${comment}" ]; then
-            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${comment}" --jq .body > "${RUNNER_TEMP}/earlier.md"
-          else
-            : > "${RUNNER_TEMP}/earlier.md"
-          fi
-          {
-            echo "images=true"
-            echo "base=${base}"
-            echo "comment=${comment}"
-          } >> "${GITHUB_OUTPUT}"
-
-      # Without the token, as the pull request's own code runs here
-      - name: Write the comment
-        if: steps.store.outputs.images == 'true'
-        env:
           SHA: ${{ github.event.pull_request.head.sha }}
-          BASE: ${{ steps.store.outputs.base }}
-        run: |
-          go run ./ops/cmd/sampletool ci screenshot-comment "${RUNNER_TEMP}/screenshots" \
-            --run-number "${GITHUB_RUN_NUMBER}" --run-attempt "${GITHUB_RUN_ATTEMPT}" --sha "${SHA}" \
-            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
-            ${BASE:+--base-url "${BASE}"} --earlier "${RUNNER_TEMP}/earlier.md" > "${RUNNER_TEMP}/comment.md"
-
-      - name: Comment on the pull request
-        if: steps.store.outputs.images == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          COMMENT: ${{ steps.store.outputs.comment }}
-        run: |
-          if [ ! -s "${RUNNER_TEMP}/comment.md" ]; then
-            echo "No screenshots with names the comment can show"
-          elif [ -n "${COMMENT}" ]; then
-            gh api --silent --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT}" -F body=@"${RUNNER_TEMP}/comment.md"
-          else
-            gh api --silent --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F body=@"${RUNNER_TEMP}/comment.md"
-          fi
+        run: go run ./ops/cmd/sampletool ci publish-screenshots "${RUNNER_TEMP}/screenshots" --pr "${PR}" --sha "${SHA}"
