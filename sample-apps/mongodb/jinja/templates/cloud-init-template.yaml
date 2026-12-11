@@ -1,4 +1,6 @@
 
+{% set mongodb_uri = 'mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=replset' -%}
+{% set loadgen_index_key = "1" -%}
 # jinja/templates/main-node-cloud-init-template.yaml
 # Cloud-init configuration for setting up Alloy and a local mongodb replicaset
 
@@ -28,10 +30,10 @@ runcmd:
   # Public key
   - sudo apt install gnupg curl -y
   
-  - sudo curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
+  - sudo curl -fsSL https://www.mongodb.org/static/pgp/server-{{ mongodb_key_version }}.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-{{ mongodb_key_version }}.gpg --dearmor
 
   # Create list file
-  - sudo echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+  - sudo echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-{{ mongodb_key_version }}.gpg ] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/{{ mongodb_version }} multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-{{ mongodb_version }}.list
 
   # Reload & install
   - sudo apt update
@@ -235,53 +237,21 @@ write_files:
 - owner: root:root
   path: /usr/local/bin/loadgen.js
   content: |
-    const target = db.getSiblingDB('loadgen');
+    {% filter indent(4) %}
+    {%- include 'scripts/loadgen.js' -%}
+    {% endfilter %}
 
-    // Idempotent safety net in case the seed step did not run.
-    try { target.events.createIndex({ key: 1 }); } catch (e) { print('index: ' + e); }
-
-    const STATUSES = ['new', 'active', 'done'];
-    let counter = 0;
-
-    while (true) {
-      counter++;
-
-      // Inserts (varied batch size) -> insert opcounters, oplog, document metrics.
-      const batch = [];
-      const n = 20 + Math.floor(Math.random() * 80);
-      for (let i = 0; i < n; i++) {
-        batch.push({
-          key: Math.floor(Math.random() * 1000000),
-          seq: counter,
-          value: Math.random() * 1000,
-          status: STATUSES[Math.floor(Math.random() * STATUSES.length)],
-          payload: 'x'.repeat(256),
-          createdAt: new Date(),
-        });
-      }
-      try { target.events.insertMany(batch); } catch (e) { print('insert: ' + e); }
-
-      // Reads (range + count) -> query/getmore opcounters and read latency.
-      try {
-        target.events.find({ key: { $lt: 500000 } }).limit(200).toArray();
-        target.events.countDocuments({ status: 'active' });
-      } catch (e) { print('read: ' + e); }
-
-      // Updates -> update opcounters + oplog.
-      try {
-        target.events.updateMany({ status: 'new' }, { $set: { status: 'active', updatedAt: new Date() } });
-      } catch (e) { print('update: ' + e); }
-
-      // Deletes every few cycles -> delete opcounters + keep the collection bounded.
-      if (counter % 5 === 0) {
-        try {
-          const oldIds = target.events.find().sort({ _id: 1 }).limit(500).toArray().map(d => d._id);
-          if (oldIds.length) target.events.deleteMany({ _id: { $in: oldIds } });
-        } catch (e) { print('delete: ' + e); }
-      }
-
-      sleep(2000);
-    }
+# Run by `make queue-writes`. Holds the write lock a backup takes while two
+# inserts wait behind it, so globalLock.currentQueue reports queued writers.
+# The hold is longer than Alloy's default 60s scrape interval, so at least one
+# scrape lands inside it.
+- owner: root:root
+  path: /usr/local/bin/queue-writes
+  permissions: '0755'
+  content: |
+    {% filter indent(4) %}
+    {%- include 'scripts/queue-writes.sh' -%}
+    {% endfilter %}
 
 - owner: root:root
   path: /etc/systemd/system/mongodb-loadgen.service
