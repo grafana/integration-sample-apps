@@ -8,10 +8,12 @@ import (
 	"io/fs"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -84,7 +86,7 @@ func dbsUp(ctx context.Context, root, name string, grafana bool) error {
 		{"exec", name, "--", "bash", "-c", "docker-compose -f " + dbsCompose + " up -d"},
 	}
 	if grafana {
-		fmt.Println("Configuring extras for local development")
+		fmt.Println("Starting Grafana")
 		steps = append(steps, []string{"exec", name, "--", "bash", "-c", "docker-compose -f " + grafanaCompose + " up -d"})
 	}
 	for _, step := range steps {
@@ -100,6 +102,29 @@ func dbsUp(ctx context.Context, root, name string, grafana bool) error {
 	fmt.Println("IP of database deployment:")
 	fmt.Println(ip)
 	return nil
+}
+
+// dbsGrafana returns the URL of the Grafana that dbs up --grafana started in
+// the databases VM
+func dbsGrafana(ctx context.Context, name string) (string, error) {
+	ip, err := multipassIP(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	grafana := "http://" + net.JoinHostPort(ip, grafanaPort)
+	for deadline := time.Now().Add(grafanaReadyTimeout); ; {
+		if _, err = request(ctx, http.MethodGet, grafana+"/api/health", nil); err == nil {
+			return grafana, nil
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("Grafana in %s is not answering, was it started with dbs up --grafana? %w", name, err)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(grafanaPollInterval):
+		}
+	}
 }
 
 func dbsDown(ctx context.Context, name string) error {

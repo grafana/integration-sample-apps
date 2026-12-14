@@ -5,13 +5,15 @@ import "time"
 // The repository's layout. Paths are relative to its root, or to a sample app's
 // directory for those under tests/.
 const (
-	sampleAppsDir = "sample-apps"
-	metricsDir    = "tests/metrics" // an expected-metrics list per scenario
-	configsDir    = "tests/configs" // <scenario>.config for each list
-	ciBypassFile  = ".CI_BYPASS"
-	hardwareFile  = ".hardware_requirements"
-	dbsFilesDir   = "ops/qa/dbs" // copied to the databases VM
-	k3sCloudInit  = "ops/qa/k3s-main-cloud-init.yaml"
+	sampleAppsDir  = "sample-apps"
+	metricsDir     = "tests/metrics" // an expected-metrics list per scenario
+	configsDir     = "tests/configs" // <scenario>.config for each list
+	dashboardsFile = "tests/dashboards"
+	screenshotsDir = "screenshots" // <app>/ for each app's images
+	ciBypassFile   = ".CI_BYPASS"
+	hardwareFile   = ".hardware_requirements"
+	dbsFilesDir    = "ops/qa/dbs" // copied to the databases VM
+	k3sCloudInit   = "ops/qa/k3s-main-cloud-init.yaml"
 )
 
 // Flag defaults.
@@ -20,16 +22,20 @@ const (
 	defaultEnv     = "local"
 )
 
-// DBs. The ports must match ops/qa/dbs/docker-compose.yaml.
+// DBs. The ports must match the compose files in dbsFilesDir.
 const (
 	mimirPort    = "9009"
 	lokiPort     = "3100"
+	grafanaPort  = "3000"
 	queryPath    = "/prometheus/api/v1/query"
 	queryTimeout = 30 * time.Second
 
 	// The DBs VM's compose files in dbsFilesDir.
 	dbsCompose     = "docker-compose.yaml"
 	grafanaCompose = "docker-compose.grafana.yaml"
+
+	grafanaReadyTimeout = 2 * time.Minute
+	grafanaPollInterval = 3 * time.Second
 
 	// ENV=k3d's stack which runs on the host.
 	k3dMimirHost = "mimir.k3d.localhost"
@@ -43,6 +49,33 @@ const (
 	setupTime = 180 * time.Second
 	// Unless a given scenario's config sets METRICS_SUCCESS_RATE_REQUIRED this is the default
 	defaultSuccessRate = 0.8
+)
+
+// Dashboard screenshots
+const (
+	defaultMixinRef  = "master"
+	screenshotWindow = 5 * time.Minute
+	screenshotWidth  = 1600 // in pixels
+	// Grafana stops a render after renderTimeout. sampletool waits renderSlack longer, so that Grafana's error arrives first.
+	renderTimeout = 60 * time.Second
+	renderSlack   = 30 * time.Second
+
+	// commentMarker starts the screenshot comment, which is how CI finds it among
+	// other comments by github-actions[bot].
+	commentMarker      = "<!-- sample-app-screenshots -->"
+	commentLimit       = 65000 // Keep the comment under GitHub's 65536-character limit.
+	commentAuthor      = "github-actions[bot]"
+	commentAuthorEmail = "41898282+github-actions[bot]@users.noreply.github.com"
+	imageLinkAttempts  = 5
+	imageLinkInterval  = 3 * time.Second
+)
+
+// GitHub URLs
+var (
+	githubURL      = "https://github.com"
+	githubAPI      = "https://api.github.com"
+	jsonnetLibsAPI = githubAPI + "/repos/grafana/jsonnet-libs"
+	rawContentURL  = "https://raw.githubusercontent.com"
 )
 
 // The VMs and their installations
